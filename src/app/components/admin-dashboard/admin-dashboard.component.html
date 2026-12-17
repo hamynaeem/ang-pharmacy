@@ -1,0 +1,408 @@
+<div class="workspace" [class.night]="darkMode">
+  <aside class="sidebar" [class.open]="menuOpen">
+    <a class="brand" routerLink="/admin" aria-label="MediFlow home">
+      <span class="brand-mark">✚</span>
+      <span><strong>{{ storeName() }}</strong><small>PHARMACY OS</small></span>
+    </a>
+
+    <div class="store-switch">
+      <span class="store-avatar">{{ storeName().slice(0, 1).toUpperCase() }}</span>
+      <span class="store-copy"><strong>{{ storeName() }}</strong><small>Retail pharmacy</small></span>
+      <span class="chevron">⌄</span>
+    </div>
+
+    <nav class="navigation" aria-label="Main navigation">
+      @for (item of visibleMenu; track item.key) {
+        @if ($first || item.group !== visibleMenu[$index - 1].group) {
+          <div class="nav-group">{{ item.group }}</div>
+        }
+        <a class="nav-item" [routerLink]="item.path"
+           routerLinkActive="selected" [routerLinkActiveOptions]="{ exact: item.key === 'dashboard' }"
+           (click)="menuOpen = false">
+          <span class="nav-icon">{{ item.key === 'dashboard' ? '⌂' : item.label.slice(0, 1) }}</span>
+          <span>{{ item.label }}</span>
+          @if (item.key === 'expiry' && metrics().expired > 0) {
+            <span class="nav-badge">{{ metrics().expired }}</span>
+          }
+        </a>
+      }
+    </nav>
+
+    <div class="sidebar-bottom">
+      <div class="secure-note"><span class="secure-dot"></span><span>Secure workspace<br><small>Cloud data protected</small></span></div>
+      <button class="user-card" type="button" (click)="openProfile()">
+        <span class="user-avatar">{{ displayName(currentUser()).slice(0, 1).toUpperCase() }}</span>
+        <span class="user-copy"><strong>{{ displayName(currentUser()) }}</strong><small>{{ currentUser()?.role || 'Staff' }}</small></span>
+        <span class="logout-icon">›</span>
+      </button>
+    </div>
+  </aside>
+
+  <main class="main-area">
+    <header class="topbar">
+      <button class="menu-toggle" type="button" (click)="menuOpen = !menuOpen" aria-label="Toggle menu">☰</button>
+      <div class="breadcrumb"><span>Workspace</span><b>/</b><strong>{{ section?.title || (sectionKey === 'dashboard' ? 'Overview' : 'Point of sale') }}</strong></div>
+      <div class="top-actions">
+        <span class="today">{{ today | date:'EEE, d MMM' }}</span>
+        <button class="icon-button" type="button" title="Toggle theme" aria-label="Toggle light or dark theme" (click)="toggleTheme()">{{ darkMode ? '☼' : '◐' }}</button>
+        <button class="icon-button notification" type="button" title="Expiry alerts" routerLink="/admin/expiry">♧</button>
+        <button class="profile-button" type="button" (click)="openProfile()">
+          <span class="user-avatar small">{{ displayName(currentUser()).slice(0, 1).toUpperCase() }}</span>
+          <span>{{ displayName(currentUser()) }}</span><span class="chevron">⌄</span>
+        </button>
+      </div>
+    </header>
+
+    @if (!firebaseConfigured) {
+      <section class="config-alert">
+        <span class="alert-icon">!</span>
+        <div><strong>Connect your Firebase project to begin</strong><p>Configure <code>window.PHARMACY_FIREBASE_CONFIG</code> in <code>public/firebase-config.js</code>, then deploy the Firestore rules.</p></div>
+      </section>
+    }
+    @if (error()) {
+      <div class="error-banner" role="alert"><span>!</span>{{ error() }}</div>
+    }
+    @if (success()) {
+      <div class="success-banner" role="status"><span>✓</span>{{ success() }}</div>
+    }
+
+    @if (sectionKey === 'dashboard') {
+      <section class="page-content">
+        <div class="page-heading">
+          <div><p class="eyebrow">{{ today | date:'EEEE · d MMM' | uppercase }} · OPERATIONS SUMMARY</p><h1>Good {{ hour < 12 ? 'morning' : 'afternoon' }}, {{ displayName(currentUser()).split(' ')[0] }} <span class="wave">✦</span></h1><p class="subheading">Here’s what’s happening at your pharmacy today.</p></div>
+          <div class="heading-actions"><button class="secondary-button" type="button" (click)="loadDashboard()">↻ <span>Refresh</span></button><a class="primary-button" routerLink="/admin/pos"><span>＋</span> New sale</a></div>
+        </div>
+
+        @if (loading()) {
+          <div class="loading-line"><span></span>Syncing live store data…</div>
+        }
+
+        <div class="metric-grid">
+          <article class="metric-card"><div class="metric-top"><span class="metric-label">Today’s sales</span><span class="metric-icon mint">↗</span></div><strong>PKR {{ metrics().sales | number:'1.0-0' }}</strong><small>Completed transactions today</small></article>
+          <article class="metric-card"><div class="metric-top"><span class="metric-label">Today’s profit</span><span class="metric-icon blue">◒</span></div><strong>PKR {{ metrics().profit | number:'1.0-0' }}</strong><small>Based on recorded batch cost</small></article>
+          <article class="metric-card"><div class="metric-top"><span class="metric-label">Medicine catalogue</span><span class="metric-icon violet">▦</span></div><strong>{{ metrics().medicines | number }}</strong><small>{{ metrics().batches | number }} tracked batches</small></article>
+          <article class="metric-card"><div class="metric-top"><span class="metric-label">Customers</span><span class="metric-icon amber">♙</span></div><strong>{{ metrics().customers | number }}</strong><small>{{ metrics().suppliers | number }} active suppliers</small></article>
+        </div>
+
+        <div class="overview-grid">
+          <article class="panel sales-panel">
+            <div class="panel-heading"><div><h2>Sales overview</h2><p>Monthly sales · last 6 months</p></div><span class="period-pill">Last 6 months⌄</span></div>
+            <div class="chart-summary"><strong>PKR {{ metrics().sales | number:'1.0-0' }}</strong><span>Today</span></div>
+            <div class="chart" role="img" aria-label="Monthly sales chart">
+              @for (bar of chartBars(); track bar.label) {
+                <div class="chart-column"><div class="bar-wrap"><span class="bar" [style.height.%]="bar.height" [title]="'PKR ' + (bar.sales | number:'1.0-0')"></span></div><small>{{ bar.label }}</small></div>
+              }
+            </div>
+          </article>
+          <article class="panel sales-panel">
+            <div class="panel-heading"><div><h2>Profit overview</h2><p>Monthly gross profit after discounts</p></div><span class="period-pill">Last 6 months⌄</span></div>
+            <div class="chart-summary"><strong>PKR {{ metrics().profit | number:'1.0-0' }}</strong><span>Today</span></div>
+            <div class="chart" role="img" aria-label="Monthly profit chart">
+              @for (bar of profitChartBars(); track bar.label) {
+                <div class="chart-column"><div class="bar-wrap"><span class="bar" [style.height.%]="bar.height" [title]="'PKR ' + (bar.profit | number:'1.0-0')"></span></div><small>{{ bar.label }}</small></div>
+              }
+            </div>
+          </article>
+          <article class="panel alerts-panel">
+            <div class="panel-heading"><div><h2>Stock attention</h2><p>Actionable inventory alerts</p></div><a routerLink="/admin/expiry">View all →</a></div>
+            <a class="alert-row" routerLink="/admin/inventory"><span class="alert-symbol orange">!</span><span class="alert-copy"><strong>Low stock batches</strong><small>Review quantities below minimum</small></span><b>{{ metrics().lowStock }}</b></a>
+            <a class="alert-row" routerLink="/admin/expiry"><span class="alert-symbol red">⌛</span><span class="alert-copy"><strong>Expired batches</strong><small>{{ metrics().expiring30 }} batches expiring within 30 days</small></span><b>{{ metrics().expired }}</b></a>
+            <div class="alert-foot"><span class="status-dot"></span> Inventory updates live from Firestore</div>
+          </article>
+        </div>
+
+        <article class="panel recent-panel">
+          <div class="panel-heading"><div><h2>Recent sales</h2><p>Latest completed transactions</p></div><a routerLink="/admin/sales">All sales →</a></div>
+          @if (recentSales().length) {
+            <div class="recent-list">
+              @for (sale of recentSales(); track sale.id) {
+                <div class="recent-row"><span class="sale-avatar">↗</span><span class="sale-copy"><strong>Sale #{{ sale.id.slice(0, 8) }}</strong><small>{{ sale.time }}</small></span><span class="sale-profit">PKR {{ sale.profit | number:'1.0-0' }} profit</span><strong class="sale-total">PKR {{ sale.total | number:'1.0-0' }}</strong><span class="status-chip" [ngClass]="sale.status === 'paid' ? 'status-good' : 'status-warning'">{{ sale.status }}</span></div>
+              }
+            </div>
+          } @else if (!loading()) {
+            <div class="empty-state"><span>↗</span><strong>No completed sales yet</strong><small>Transactions will appear here after the POS workflow is connected.</small></div>
+          }
+        </article>
+        <footer class="page-footer"><span>{{ storeName() }} · Operations</span><span>Data synced securely with Firebase</span></footer>
+      </section>
+    } @else if (section) {
+      <section class="page-content">
+        <div class="page-heading">
+          <div><p class="eyebrow">{{ sectionKey.replace('-', ' ') | uppercase }}</p><h1>{{ section.title }}</h1><p class="subheading">{{ section.description }}</p></div>
+          @if (canCreate) { <button class="primary-button" type="button" (click)="openCreate()"><span>＋</span> Add {{ sectionKey === 'medicines' ? 'medicine' : sectionKey.slice(0, -1) }}</button> }
+          @if (sectionKey === 'purchases' && canReceivePurchase) { <button class="primary-button" type="button" (click)="openPurchase()"><span>＋</span> Receive purchase</button> }
+          @if ((sectionKey === 'sales-returns' || sectionKey === 'purchase-returns') && canCreateReturn) { <button class="primary-button" type="button" (click)="openReturn()"><span>↩</span> Start return</button> }
+          @if (sectionKey === 'users' && canManageStaff) { <button class="primary-button" type="button" (click)="openStaffModal()"><span>＋</span> Add team member</button> }
+        </div>
+        @if (sectionKey === 'reports') {
+          <article class="panel report-panel">
+            <div class="report-controls">
+              <label class="form-field"><span>Report</span><select name="reportType" [ngModel]="reportType" (ngModelChange)="changeReportType($event)">@for (entry of reportTypes | keyvalue; track entry.key) { <option [value]="entry.key">{{ entry.value.title }}</option> }</select></label>
+              <label class="form-field"><span>From</span><input name="reportStartDate" type="date" [(ngModel)]="reportStartDate"></label>
+              <label class="form-field"><span>To</span><input name="reportEndDate" type="date" [(ngModel)]="reportEndDate"></label>
+              <button class="primary-button" type="button" [disabled]="loading()" (click)="loadReport()">{{ loading() ? 'Loading…' : 'Apply filters' }}</button>
+            </div>
+            <div class="report-summary">
+              <div><small>Records</small><strong>{{ reportSummary().count | number }}</strong></div>
+              <div><small>{{ reportType === 'profit-loss' ? 'Net revenue' : 'Total amount' }}</small><strong>PKR {{ reportSummary().amount | number:'1.0-2' }}</strong></div>
+              <div><small>{{ reportType === 'profit-loss' ? 'Net profit after expenses and approved returns' : 'Gross profit' }}</small><strong>PKR {{ reportSummary().profit | number:'1.0-2' }}</strong></div>
+              @if (reportType === 'profit-loss') { <div><small>Expenses</small><strong>PKR {{ reportSummary().expenses | number:'1.0-2' }}</strong></div> }
+            </div>
+            <div class="report-actions"><button class="primary-button" type="button" [disabled]="reportExportBusy()" (click)="exportReportExcel()">{{ reportExportBusy() ? 'Creating workbook…' : 'Export Excel (.xlsx)' }}</button><button class="secondary-button" type="button" (click)="exportReportCsv()">Export CSV</button><button class="secondary-button" type="button" (click)="printReport()">Print / save PDF</button></div>
+            @if (loading()) { <div class="loading-line"><span></span>Preparing report…</div> }
+            @if (!loading() && visibleRows.length) {
+              <div class="table-scroll"><table><thead><tr>@for (heading of reportColumns; track heading) { <th>{{ heading }}</th> }<th>Profit</th></tr></thead><tbody>
+                @for (row of visibleRows; track row.id) { <tr><td>{{ row['reference'] }}</td><td>{{ row['name'] }}</td><td>{{ row['date'] }}</td><td>{{ row['quantity'] }}</td><td>PKR {{ row['amount'] | number:'1.0-2' }}</td><td>{{ row['status'] }}</td><td>PKR {{ row['profit'] | number:'1.0-2' }}</td></tr> }
+              </tbody></table></div>
+            } @else if (!loading()) { <div class="empty-state"><strong>No records in this date range</strong><small>Adjust the report type or date filters.</small></div> }
+            <div class="pagination"><span>Page {{ page() + 1 }} of {{ totalPages }}</span><div><button type="button" [disabled]="page() === 0" (click)="page.set(page() - 1)">← Previous</button><button type="button" [disabled]="page() + 1 >= totalPages" (click)="page.set(page() + 1)">Next →</button></div></div>
+          </article>
+        } @else {
+        <article class="panel data-panel">
+          <div class="table-toolbar">
+            <div class="search-box"><span>⌕</span><input aria-label="Search records" placeholder="Search records…" [ngModel]="search()" (ngModelChange)="changeSearch($event)"></div>
+            <div class="toolbar-right"><span class="record-count">{{ filteredRows.length }} records</span><button class="secondary-button" type="button" (click)="listenToSection()">↻ Refresh</button></div>
+          </div>
+          @if (loading()) { <div class="loading-line"><span></span>Loading records…</div> }
+          @if (!loading() && visibleRows.length) {
+            <div class="table-scroll">
+              <table>
+                <thead><tr>@for (heading of headings; track heading) { <th>{{ heading }}</th> }@if (sectionKey !== 'users') { <th>Status</th> }@if (canCreate || canInspectReturns || (sectionKey === 'users' && canManageStaff) || ((sectionKey === 'inventory' || sectionKey === 'expiry') && canAdjustStock)) { <th class="actions-heading">Actions</th> }</tr></thead>
+                <tbody>
+                  @for (row of visibleRows; track row.id) {
+                    <tr>
+                      @if (fieldKeys.length) {
+                        @for (key of fieldKeys; track key) { <td>{{ rowValue(row, key) }}</td> }
+                      } @else if (sectionKey === 'users') {
+                        <td><strong>{{ rowValue(row, 'name') }}</strong></td><td>{{ rowValue(row, 'email') }}</td><td>{{ rowValue(row, 'role') }}</td><td><span class="status-chip" [ngClass]="recordStatusClass(row)">{{ recordStatus(row) }}</span></td>
+                      } @else if (sectionKey === 'inventory' || sectionKey === 'expiry') {
+                        <td><strong>{{ rowValue(row, 'medicineName') }}</strong></td><td>{{ rowValue(row, 'batchNumber') }}</td><td>{{ rowValue(row, 'expiryDate') }}</td><td>{{ rowValue(row, 'quantity') }}</td><td>{{ rowValue(row, 'purchasePrice') }}</td>
+                      } @else if (sectionKey === 'sales-returns' || sectionKey === 'purchase-returns') {
+                        <td><strong>{{ row['id'].slice(0, 10) }}</strong></td><td>{{ rowValue(row, 'saleId') || rowValue(row, 'purchaseId') }}</td><td>{{ rowValue(row, 'createdAt') }}</td><td>{{ rowValue(row, 'refundAmount') }}</td>
+                      } @else {
+                        <td><strong>{{ rowValue(row, 'invoiceNumber') || row.id.slice(0, 10) }}</strong></td><td>{{ rowValue(row, 'customerName') || rowValue(row, 'supplierName') }}</td><td>{{ rowValue(row, 'createdAt') }}</td><td>{{ rowValue(row, 'total') || rowValue(row, 'amount') }}</td>
+                      }
+                      @if (canCreate) { <td><div class="row-actions"><button type="button" title="Edit record" (click)="openEdit(row)">Edit</button><button type="button" class="delete-action" title="Delete record" (click)="deleteRecord(row)">Delete</button></div></td> }
+                      @else if ((sectionKey === 'inventory' || sectionKey === 'expiry') && canAdjustStock) { <td><div class="row-actions"><button type="button" (click)="openStockAdjustment(row)">Adjust stock</button></div></td> }
+                      @else if (sectionKey === 'sales-returns' && canInspectReturns && row['status'] === 'pending_inspection') { <td><div class="row-actions"><button type="button" (click)="openInspectReturn(row)">Inspect return</button></div></td> }
+                      @else if (sectionKey === 'sales-returns' && canInspectReturns) { <td>—</td> }
+                      @else if (sectionKey === 'users' && canManageStaff) {
+                        <td><div class="row-actions">
+                          @if (row['role'] !== 'customer') {
+                            <select class="role-select" [ngModel]="row['role']" [ngModelOptions]="{standalone: true}" [attr.aria-label]="'Change role for ' + row['name']" (ngModelChange)="updateStaffAccount(row, $event, row['active'] !== false)">
+                              <option value="admin">Admin</option><option value="pharmacist">Pharmacist</option><option value="cashier">Cashier</option><option value="inventoryManager">Inventory manager</option>
+                            </select>
+                            <button type="button" (click)="updateStaffAccount(row, row['role'], row['active'] === false)"> {{ row['active'] === false ? 'Enable' : 'Disable' }}</button>
+                            <button type="button" (click)="resendStaffInvite(row['email'])">Reset password</button>
+                          } @else { <span class="customer-tag">Customer account</span> }
+                        </div></td>
+                      }
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          } @else if (!loading() && !error()) {
+            <div class="empty-state"><span>⌕</span><strong>{{ search() ? 'No matching records' : 'No records yet' }}</strong><small>{{ search() ? 'Try another search term.' : 'Records added to this collection will show here.' }}</small></div>
+          }
+          <div class="pagination"><span>Page {{ page() + 1 }} of {{ totalPages }}</span><div><button type="button" [disabled]="page() === 0" (click)="page.set(page() - 1)">← Previous</button><button type="button" [disabled]="page() + 1 >= totalPages" (click)="page.set(page() + 1)">Next →</button></div></div>
+        </article>
+        }
+        <footer class="page-footer"><span>{{ storeName() }} · {{ section.title }}</span><span>Role-based access · Firebase</span></footer>
+      </section>
+    } @else if (sectionKey === 'pos') {
+      <section class="page-content">
+        <div class="page-heading"><div><p class="eyebrow">POINT OF SALE</p><h1>New sale</h1><p class="subheading">Stock is reserved and deducted atomically by the trusted sales transaction.</p></div></div>
+        <div class="pos-layout">
+          <article class="panel product-panel">
+            <div class="panel-heading"><div><h2>Medicine catalogue</h2><p>Search by name, generic name or exact barcode</p></div><span class="record-count">{{ posMatches.length }} items</span></div>
+            <div class="search-box pos-search"><span>⌕</span><input aria-label="Search medicines" placeholder="Search medicines or scan barcode…" [ngModel]="posSearch" (ngModelChange)="posSearch = $event"></div>
+            @if (loading()) { <div class="loading-line"><span></span>Loading catalogue…</div> }
+            <div class="product-list">
+              @for (product of posMatches; track product.id) {
+                <article class="product-row">
+                  <span class="product-icon">✚</span><span class="product-copy"><strong>{{ product.name }}</strong><small>{{ product.genericName || product.barcode || 'Medicine' }}</small></span>
+                  <strong class="product-price">PKR {{ product.sellingPrice | number:'1.0-2' }}</strong>
+                  <button type="button" class="add-product" [disabled]="product.sellingPrice <= 0" (click)="addToCart(product)">Add</button>
+                </article>
+              } @empty {
+                @if (!loading()) { <div class="empty-state"><span>⌕</span><strong>{{ posSearch ? 'No matching medicines' : 'No medicines in catalogue' }}</strong><small>Add medicine records before starting a sale.</small><a class="primary-button" routerLink="/admin/medicines">Manage medicines</a></div> }
+              }
+            </div>
+          </article>
+
+          <article class="panel cart-panel">
+            <div class="panel-heading"><div><h2>Current sale</h2><p>{{ posCart().length }} line items</p></div><span class="cart-icon">▣</span></div>
+            <label class="pos-field"><span>Customer</span><select name="posCustomer" [(ngModel)]="posCustomerId"><option value="">Walk-in customer</option>@for (customer of posCustomers(); track customer.id) { <option [value]="customer.id">{{ customer.name }}{{ customer.phone ? ' · ' + customer.phone : '' }}</option> }</select></label>
+            <div class="cart-lines">
+              @for (line of posCart(); track line.id) {
+                <div class="cart-line"><span class="cart-line-name"><strong>{{ line.name }}</strong><small>PKR {{ line.sellingPrice | number:'1.0-2' }} each</small></span><div class="quantity-control"><button type="button" [attr.aria-label]="'Decrease ' + line.name" (click)="adjustCart(line.id, -1)">−</button><span>{{ line.quantity }}</span><button type="button" [attr.aria-label]="'Increase ' + line.name" (click)="adjustCart(line.id, 1)">+</button></div><strong>PKR {{ line.quantity * line.sellingPrice | number:'1.0-2' }}</strong></div>
+              } @empty {
+                <div class="cart-empty"><span>＋</span><strong>Your sale is empty</strong><small>Select a medicine from the catalogue.</small></div>
+              }
+            </div>
+            <div class="sale-controls">
+              <label class="pos-field"><span>Discount (PKR)</span><input name="discount" type="number" min="0" [max]="posSubtotal" [(ngModel)]="posDiscount"></label>
+              <label class="pos-field"><span>Payment method</span><select name="paymentMethod" [(ngModel)]="posPaymentMethod"><option value="cash">Cash</option><option value="card">Card</option><option value="other">Other</option></select></label>
+              <label class="pos-field"><span>Payment status</span><select name="paymentStatus" [(ngModel)]="posPaymentStatus"><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select></label>
+            </div>
+            <div class="total-lines"><div><span>Subtotal</span><span>PKR {{ posSubtotal | number:'1.0-2' }}</span></div><div><span>Discount</span><span>− PKR {{ posDiscount | number:'1.0-2' }}</span></div><div><span>Tax ({{ posTaxRate }}%)</span><span>PKR {{ posTax | number:'1.0-2' }}</span></div><div class="grand-total"><strong>Grand total</strong><strong>PKR {{ posTotal | number:'1.0-2' }}</strong></div></div>
+            <button type="button" class="primary-button checkout-button" [disabled]="!posCart().length || busy()" (click)="completeSale()">{{ busy() ? 'Processing securely…' : 'Complete sale · PKR ' + (posTotal | number:'1.0-2') }}</button>
+            <p class="secure-caption">↗ Inventory is validated and updated atomically</p>
+          </article>
+        </div>
+      </section>
+    }
+  </main>
+
+  @if (modalOpen && section) {
+    <div class="modal-backdrop" (click)="modalOpen = false">
+      <section class="edit-modal" role="dialog" aria-modal="true" [attr.aria-label]="(editingId ? 'Edit ' : 'Add ') + section.title" (click)="$event.stopPropagation()">
+        <div class="modal-heading"><div><p class="eyebrow">{{ editingId ? 'UPDATE RECORD' : 'NEW RECORD' }}</p><h2>{{ editingId ? 'Edit' : 'Add' }} {{ section.title.slice(0, -1) }}</h2></div><button type="button" class="close-button" aria-label="Close dialog" (click)="modalOpen = false">×</button></div>
+        <form (ngSubmit)="saveRecord()">
+          @for (field of section.fields; track field.key) {
+            <label class="form-field"><span>{{ field.label }} @if (field.required) { <b>*</b> }</span>
+              @if (field.type === 'checkbox') {
+                <input class="checkbox-input" [name]="field.key" type="checkbox" [(ngModel)]="formValues[field.key]">
+              } @else if (field.type === 'textarea') {
+                <textarea [name]="field.key" [(ngModel)]="formValues[field.key]" [required]="!!field.required" rows="3"></textarea>
+              } @else {
+                <input [name]="field.key" [type]="field.type || 'text'" [(ngModel)]="formValues[field.key]" [required]="!!field.required" [min]="field.type === 'number' ? 0 : null">
+              }
+            </label>
+          }
+          @if (sectionKey === 'medicines') {
+            <label class="form-field"><span>Medicine image</span><input type="file" accept="image/jpeg,image/png,image/webp" (change)="selectMedicineImage($event)"><small>JPEG, PNG, or WebP · up to 5 MB. Files are stored in Firebase Storage.</small></label>
+            @if (medicineImageUrl) { <div class="image-preview"><img [src]="medicineImageUrl" alt="Current medicine image"><span>Current image</span></div> }
+            @if (medicineImageFile) { <p class="selected-file">Selected: {{ medicineImageFile.name }}</p> }
+          }
+          <div class="modal-actions"><button class="secondary-button" type="button" (click)="modalOpen = false">Cancel</button><button class="primary-button" type="submit" [disabled]="busy()">{{ busy() ? 'Saving…' : (editingId ? 'Save changes' : 'Create record') }}</button></div>
+        </form>
+      </section>
+    </div>
+  }
+
+  @if (purchaseModalOpen) {
+    <div class="modal-backdrop purchase-backdrop" (click)="purchaseModalOpen = false">
+      <section class="edit-modal purchase-modal" role="dialog" aria-modal="true" aria-label="Receive supplier purchase" (click)="$event.stopPropagation()">
+        <div class="modal-heading"><div><p class="eyebrow">INVENTORY INTAKE</p><h2>Receive purchase</h2></div><button type="button" class="close-button" aria-label="Close dialog" (click)="purchaseModalOpen = false">×</button></div>
+        <form (ngSubmit)="receivePurchase()">
+          <label class="form-field"><span>Supplier <b>*</b></span><select name="supplier" [(ngModel)]="purchaseSupplierId" required><option value="">Choose supplier</option>@for (supplier of suppliers(); track supplier.id) { <option [value]="supplier.id">{{ supplier.name }}</option> }</select></label>
+          <label class="form-field"><span>Invoice number <b>*</b></span><input name="invoiceNumber" [(ngModel)]="purchaseInvoiceNumber" required></label>
+          @for (line of purchaseLines; track $index) {
+            <div class="purchase-line-form">
+              <label class="form-field"><span>Medicine</span><select [name]="'medicine' + $index" [(ngModel)]="line.medicineId" required><option value="">Choose medicine</option>@for (medicine of medicineOptions(); track medicine.id) { <option [value]="medicine.id">{{ medicine.name }}</option> }</select></label>
+              <label class="form-field"><span>Batch number</span><input [name]="'batch' + $index" [(ngModel)]="line.batchNumber" required></label>
+              <label class="form-field"><span>Quantity</span><input [name]="'quantity' + $index" type="number" min="1" [(ngModel)]="line.quantity" required></label>
+              <label class="form-field"><span>Purchase price</span><input [name]="'cost' + $index" type="number" min="0" step="0.01" [(ngModel)]="line.purchasePrice" required></label>
+              <label class="form-field"><span>Selling price</span><input [name]="'selling' + $index" type="number" min="0.01" step="0.01" [(ngModel)]="line.sellingPrice" required></label>
+              <label class="form-field"><span>Manufacturing date</span><input [name]="'mfg' + $index" type="date" [(ngModel)]="line.manufacturingDate" required></label>
+              <label class="form-field"><span>Expiry date</span><input [name]="'expiry' + $index" type="date" [(ngModel)]="line.expiryDate" required></label>
+              @if (purchaseLines.length > 1) { <button class="delete-line" type="button" (click)="removePurchaseLine($index)">Remove line</button> }
+            </div>
+          }
+          <div class="purchase-options">
+            <label class="form-field"><span>Payment method</span><select name="purchaseMethod" [(ngModel)]="purchasePaymentMethod"><option value="cash">Cash</option><option value="card">Card</option><option value="other">Other</option></select></label>
+            <label class="form-field"><span>Payment status</span><select name="purchaseStatus" [(ngModel)]="purchasePaymentStatus"><option value="paid">Paid</option><option value="unpaid">Unpaid</option></select></label>
+          </div>
+          <button type="button" class="add-line-button" (click)="addPurchaseLine()">＋ Add another medicine batch</button>
+          <div class="modal-actions"><button class="secondary-button" type="button" (click)="purchaseModalOpen = false">Cancel</button><button class="primary-button" type="submit" [disabled]="purchaseBusy">{{ purchaseBusy ? 'Receiving securely…' : 'Confirm purchase' }}</button></div>
+        </form>
+      </section>
+    </div>
+  }
+
+  @if (receipt(); as printedReceipt) {
+    <div class="modal-backdrop receipt-backdrop" (click)="receipt.set(null)">
+      <section class="edit-modal receipt-modal" role="dialog" aria-modal="true" aria-label="Sale receipt" (click)="$event.stopPropagation()">
+        <div class="receipt-brand"><span class="brand-mark">✚</span><h2>{{ storeName() }}</h2><small>SALES RECEIPT</small></div>
+        <div class="receipt-meta"><span>Receipt #{{ printedReceipt.id.slice(0, 10) }}</span><span>{{ today | date:'medium' }}</span><span>Customer: {{ printedReceipt.customer }}</span><span>{{ printedReceipt.method | uppercase }} · {{ printedReceipt.paymentStatus | uppercase }}</span></div>
+        @for (line of printedReceipt.lines; track line.id) { <div class="receipt-line"><span>{{ line.name }} × {{ line.quantity }}</span><strong>PKR {{ line.sellingPrice * line.quantity | number:'1.0-2' }}</strong></div> }
+        <div class="receipt-line"><span>Subtotal</span><strong>PKR {{ printedReceipt.subtotal | number:'1.0-2' }}</strong></div>
+        <div class="receipt-line"><span>Discount</span><strong>− PKR {{ printedReceipt.discount | number:'1.0-2' }}</strong></div>
+        <div class="receipt-line"><span>Tax</span><strong>PKR {{ printedReceipt.taxAmount | number:'1.0-2' }}</strong></div>
+        <div class="receipt-total"><span>{{ printedReceipt.paymentStatus === 'paid' ? 'Total paid' : 'Amount due' }}</span><strong>PKR {{ printedReceipt.total | number:'1.0-2' }}</strong></div>
+        <p class="receipt-thanks">Thank you for choosing us.</p>
+        <div class="modal-actions"><button class="secondary-button" type="button" (click)="receipt.set(null)">Close</button><button class="primary-button" type="button" (click)="printReceipt()">Print receipt</button></div>
+      </section>
+    </div>
+  }
+
+  @if (profileOpen) {
+    <div class="modal-backdrop" (click)="profileOpen = false">
+      <section class="edit-modal profile-modal" role="dialog" aria-modal="true" aria-label="Profile and password settings" (click)="$event.stopPropagation()">
+        <div class="modal-heading"><div><p class="eyebrow">ACCOUNT</p><h2>Profile & security</h2></div><button type="button" class="close-button" aria-label="Close dialog" (click)="profileOpen = false">×</button></div>
+        <form (ngSubmit)="saveProfile()">
+          <label class="form-field"><span>Full name</span><input name="profileName" [(ngModel)]="profileName" required></label>
+          <label class="form-field"><span>Phone number</span><input name="profilePhone" type="tel" [(ngModel)]="profilePhone"></label>
+          <div class="password-divider">Change password <small>Leave blank to keep your current password.</small></div>
+          <label class="form-field"><span>Current password</span><input name="currentPassword" type="password" autocomplete="current-password" [(ngModel)]="profileCurrentPassword"></label>
+          <label class="form-field"><span>New password</span><input name="newPassword" type="password" autocomplete="new-password" [(ngModel)]="profileNewPassword" minlength="6"></label>
+          <div class="modal-actions"><button class="secondary-button" type="button" (click)="signOut()">Sign out</button><button class="primary-button" type="submit" [disabled]="profileBusy">{{ profileBusy ? 'Saving…' : 'Save profile' }}</button></div>
+        </form>
+      </section>
+    </div>
+  }
+
+  @if (staffModalOpen) {
+    <div class="modal-backdrop" (click)="staffModalOpen = false">
+      <section class="edit-modal" role="dialog" aria-modal="true" aria-label="Create staff account" (click)="$event.stopPropagation()">
+        <div class="modal-heading"><div><p class="eyebrow">TEAM ACCESS</p><h2>Add team member</h2></div><button type="button" class="close-button" aria-label="Close dialog" (click)="staffModalOpen = false">×</button></div>
+        <form (ngSubmit)="createStaffAccount()">
+          <label class="form-field"><span>Full name <b>*</b></span><input name="staffName" [(ngModel)]="staffName" required></label>
+          <label class="form-field"><span>Email <b>*</b></span><input name="staffEmail" type="email" [(ngModel)]="staffEmail" required></label>
+          <label class="form-field"><span>Phone</span><input name="staffPhone" type="tel" [(ngModel)]="staffPhone"></label>
+          <label class="form-field"><span>Role</span><select name="staffRole" [(ngModel)]="staffRole"><option value="pharmacist">Pharmacist</option><option value="cashier">Cashier</option><option value="inventoryManager">Inventory manager</option><option value="admin">Administrator</option></select></label>
+          <div class="modal-actions"><button class="secondary-button" type="button" (click)="staffModalOpen = false">Cancel</button><button class="primary-button" type="submit" [disabled]="staffBusy">{{ staffBusy ? 'Creating…' : 'Create staff account' }}</button></div>
+        </form>
+      </section>
+    </div>
+  }
+
+  @if (stockAdjustmentOpen) {
+    <div class="modal-backdrop" (click)="stockAdjustmentOpen = false">
+      <section class="edit-modal" role="dialog" aria-modal="true" aria-label="Adjust medicine batch stock" (click)="$event.stopPropagation()">
+        <div class="modal-heading"><div><p class="eyebrow">INVENTORY CONTROL · {{ adjustmentBatchId.slice(0, 10) }}</p><h2>Adjust batch stock</h2></div><button type="button" class="close-button" aria-label="Close dialog" (click)="stockAdjustmentOpen = false">×</button></div>
+        <form (ngSubmit)="adjustStock()">
+          <label class="form-field"><span>Quantity change <b>*</b></span><input name="adjustmentQuantity" type="number" step="1" [(ngModel)]="adjustmentQuantity" required><small>Use a positive number for stock in or a negative number for stock out.</small></label>
+          <label class="form-field"><span>Reason <b>*</b></span><textarea name="adjustmentReason" [(ngModel)]="adjustmentReason" required maxlength="250" rows="3"></textarea></label>
+          <div class="modal-actions"><button class="secondary-button" type="button" (click)="stockAdjustmentOpen = false">Cancel</button><button class="primary-button" type="submit" [disabled]="stockAdjustmentBusy">{{ stockAdjustmentBusy ? 'Updating…' : 'Apply adjustment' }}</button></div>
+        </form>
+      </section>
+    </div>
+  }
+
+  @if (returnModalOpen) {
+    <div class="modal-backdrop" (click)="returnModalOpen = false">
+      <section class="edit-modal return-modal" role="dialog" aria-modal="true" aria-label="Create return" (click)="$event.stopPropagation()">
+        <div class="modal-heading"><div><p class="eyebrow">{{ returnType === 'sale' ? 'CUSTOMER RETURN' : 'SUPPLIER RETURN' }}</p><h2>{{ returnType === 'sale' ? 'Record sales return' : 'Submit purchase return' }}</h2></div><button type="button" class="close-button" aria-label="Close dialog" (click)="returnModalOpen = false">×</button></div>
+        <form (ngSubmit)="submitReturn()">
+          <label class="form-field"><span>Original {{ returnType === 'sale' ? 'sale' : 'purchase' }} <b>*</b></span><select name="returnSource" [ngModel]="returnSourceId" (ngModelChange)="selectReturnSource($event)" required><option value="">Choose invoice</option>@for (source of returnSources(); track source.id) { <option [value]="source.id">{{ source.label }}</option> }</select></label>
+          @if (returnSourceItems().length) {
+            <div class="return-item-list"><strong>Returned items</strong>@for (item of returnSourceItems(); track item.id) {
+              <label class="return-item-row"><span><strong>{{ item.medicineName }}</strong><small>Original quantity: {{ item.quantity }} · PKR {{ item.unitAmount | number:'1.0-2' }} each</small></span><input [name]="'returnQuantity' + item.id" type="number" min="0" [max]="item.quantity" [ngModel]="returnQuantities[item.id] || 0" (ngModelChange)="returnQuantities[item.id] = $event" [attr.aria-label]="'Return quantity for ' + item.medicineName"></label>
+            }</div>
+          }
+          <label class="form-field"><span>Return reason <b>*</b></span><textarea name="returnReason" [(ngModel)]="returnReason" required maxlength="500" rows="3"></textarea></label>
+          @if (returnType === 'sale') { <p class="return-warning">Customer returns are held for inspection. No medicine is added back to sellable stock until a pharmacist or inventory manager approves it.</p> }
+          @else { <p class="return-warning">Submitting this return atomically reduces the original batch stock. Supplier credit is recorded as pending.</p> }
+          <div class="modal-actions"><button class="secondary-button" type="button" (click)="returnModalOpen = false">Cancel</button><button class="primary-button" type="submit" [disabled]="returnBusy">{{ returnBusy ? 'Processing securely…' : 'Submit return' }}</button></div>
+        </form>
+      </section>
+    </div>
+  }
+
+  @if (inspectReturnModalOpen) {
+    <div class="modal-backdrop" (click)="inspectReturnModalOpen = false">
+      <section class="edit-modal" role="dialog" aria-modal="true" aria-label="Inspect returned medicine" (click)="$event.stopPropagation()">
+        <div class="modal-heading"><div><p class="eyebrow">QUALITY CONTROL · {{ inspectReturnId.slice(0, 10) }}</p><h2>Inspect returned medicine</h2></div><button type="button" class="close-button" aria-label="Close dialog" (click)="inspectReturnModalOpen = false">×</button></div>
+        <form (ngSubmit)="inspectReturn()">
+          <label class="form-field"><span>Inspection decision <b>*</b></span><select name="inspectionDecision" [(ngModel)]="inspectDecision"><option value="quarantine">Accept refund · quarantine (not sellable)</option><option value="restock">Accept refund · return to sellable stock</option><option value="reject">Reject return · no refund</option></select></label>
+          <label class="form-field"><span>Inspection notes <b>*</b></span><textarea name="inspectionNote" [(ngModel)]="inspectionNote" required maxlength="500" rows="3"></textarea></label>
+          <p class="return-warning">Restocking is allowed only when the original batch is identifiable and has not expired. Quarantine never increases sellable stock.</p>
+          <div class="modal-actions"><button class="secondary-button" type="button" (click)="inspectReturnModalOpen = false">Cancel</button><button class="primary-button" type="submit" [disabled]="inspectReturnBusy">{{ inspectReturnBusy ? 'Saving inspection…' : 'Complete inspection' }}</button></div>
+        </form>
+      </section>
+    </div>
+  }
+</div>

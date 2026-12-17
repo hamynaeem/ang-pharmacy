@@ -1,0 +1,24 @@
+<div class="max-w-4xl mx-auto">
+  <div class="flex gap-2 mb-4">
+    <input [(ngModel)]="query" placeholder="Search medicines" class="flex-1 p-2 border rounded" />
+    <button (click)="onSearch()" class="px-3 py-2 bg-indigo-600 text-white rounded">Search</button>
+  </div>
+
+  <div *ngIf="meds.length===0" class="p-6 frosted-card">No results</div>
+
+  <ul>
+    <li *ngFor="let m of meds" class="mb-3 p-3 border rounded flex justify-between items-center">
+      <div>
+        <div class="font-medium">{{m.medicineName}}</div>
+        <div class="text-sm text-slate-600">{{m.brandName}} • {{m.category}}</div>
+      </div>
+      <div class="flex gap-2 items-center">
+        <div class="text-right">
+          <div class="font-semibold">₹{{m.price}}</div>
+          <div class="text-sm text-slate-500">Stock: {{m.stock}}</div>
+        </div>
+        <button (click)="view(m.id)" class="px-3 py-1 rounded border">View</button>
+      </div>
+    </li>
+  </ul>
+</div>

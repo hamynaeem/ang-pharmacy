@@ -1,0 +1,179 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() {
+      return request.auth != null;
+    }
+
+    function userProfile() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function hasRole(roles) {
+      return signedIn()
+        && userProfile().active != false
+        && userProfile().role in roles;
+    }
+
+    function staff() {
+      return hasRole(['admin', 'pharmacist', 'cashier', 'inventoryManager']);
+    }
+
+    function admin() {
+      return hasRole(['admin']);
+    }
+
+    function customerOwner(userId) {
+      return signedIn()
+        && request.auth.uid == userId
+        && hasRole(['customer']);
+    }
+
+    function activeMedicine(medicineId) {
+      let medicinePath = /databases/$(database)/documents/medicines/$(medicineId);
+      return exists(medicinePath) && get(medicinePath).data.get('active', true) == true;
+    }
+
+    match /users/{userId} {
+      allow get: if signedIn() && (request.auth.uid == userId || staff());
+      allow list: if admin();
+      allow create: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.keys().hasOnly(['id', 'name', 'email', 'phone', 'role', 'createdAt', 'active'])
+        && request.resource.data.role == 'customer'
+        && request.resource.data.active == true
+        && request.resource.data.email == request.auth.token.email;
+      allow update: if signedIn()
+        && request.auth.uid == userId
+        && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'phone']);
+      allow delete: if false;
+
+      match /cart/{medicineId} {
+        allow read: if customerOwner(userId);
+        allow create, update: if customerOwner(userId)
+          && request.resource.data.keys().hasOnly(['id', 'userId', 'medicineId', 'quantity'])
+          && request.resource.data.keys().hasAll(['id', 'userId', 'medicineId', 'quantity'])
+          && request.resource.data.id == medicineId
+          && request.resource.data.userId == userId
+          && request.resource.data.medicineId == medicineId
+          && request.resource.data.quantity is int
+          && request.resource.data.quantity >= 1
+          && request.resource.data.quantity <= 99
+          && activeMedicine(medicineId);
+        allow delete: if customerOwner(userId);
+      }
+
+      match /wishlist/{medicineId} {
+        allow read: if customerOwner(userId);
+        allow create, update: if customerOwner(userId)
+          && request.resource.data.keys().hasOnly(['id', 'userId', 'medicineId'])
+          && request.resource.data.keys().hasAll(['id', 'userId', 'medicineId'])
+          && request.resource.data.id == medicineId
+          && request.resource.data.userId == userId
+          && request.resource.data.medicineId == medicineId
+          && activeMedicine(medicineId);
+        allow delete: if customerOwner(userId);
+      }
+
+      match /orders/{orderId} {
+        allow get, list: if customerOwner(userId);
+        allow create: if customerOwner(userId)
+          && request.resource.data.keys().hasOnly(['id', 'userId', 'medicines', 'totalAmount', 'status', 'createdAt'])
+          && request.resource.data.keys().hasAll(['id', 'userId', 'medicines', 'totalAmount', 'status', 'createdAt'])
+          && request.resource.data.id == orderId
+          && request.resource.data.userId == userId
+          && request.resource.data.status == 'pending'
+          && request.resource.data.createdAt is int
+          && request.resource.data.totalAmount is number
+          && request.resource.data.totalAmount > 0
+          && request.resource.data.medicines is list
+          && request.resource.data.medicines.size() > 0
+          && request.resource.data.medicines.size() <= 50;
+        allow update, delete: if false;
+      }
+    }
+
+    match /medicines/{medicineId} {
+      allow read: if staff() || resource.data.get('active', true) == true;
+      allow create, update: if hasRole(['admin', 'pharmacist', 'inventoryManager'])
+        && request.resource.data.name is string
+        && request.resource.data.name.size() > 0
+        && request.resource.data.get('active', true) is bool;
+      allow delete: if hasRole(['admin', 'inventoryManager']);
+    }
+
+    match /medicine_batches/{batchId} {
+      allow read: if staff();
+      allow write: if false;
+    }
+
+    match /categories/{categoryId} {
+      allow read: if staff() || resource.data.active == true;
+      allow create, update, delete: if hasRole(['admin', 'inventoryManager']);
+    }
+
+    match /customers/{customerId} {
+      allow read: if staff() || (signedIn() && request.auth.uid == customerId);
+      allow create, update, delete: if hasRole(['admin', 'pharmacist', 'cashier']);
+    }
+
+    match /prescriptions/{prescriptionId} {
+      allow create: if signedIn()
+        && request.resource.data.userId == request.auth.uid
+        && request.resource.data.keys().hasOnly(['id', 'userId', 'fileName', 'storagePath', 'contentType', 'size', 'createdAt'])
+        && request.resource.data.storagePath.matches('prescriptions/' + request.auth.uid + '/.*');
+      allow get, list: if staff() || (signedIn() && resource.data.userId == request.auth.uid);
+      allow update: if false;
+      allow delete: if staff() || (signedIn() && resource.data.userId == request.auth.uid);
+    }
+
+    match /suppliers/{supplierId} {
+      allow read: if staff();
+      allow create, update, delete: if hasRole(['admin', 'inventoryManager']);
+    }
+
+    match /sales/{saleId} {
+      allow read: if staff() || (signedIn() && resource.data.customerId == request.auth.uid);
+      allow write: if false;
+    }
+
+    match /sale_items/{itemId} {
+      allow read: if staff();
+      allow write: if false;
+    }
+
+    match /purchases/{purchaseId} {
+      allow read: if hasRole(['admin', 'pharmacist', 'inventoryManager']);
+      allow write: if false;
+    }
+
+    match /purchase_items/{itemId} {
+      allow read: if hasRole(['admin', 'pharmacist', 'inventoryManager']);
+      allow write: if false;
+    }
+
+    match /expenses/{expenseId} {
+      allow read: if hasRole(['admin', 'pharmacist']);
+      allow create, update, delete: if hasRole(['admin', 'pharmacist']);
+    }
+
+    match /stock_movements/{movementId} {
+      allow read: if staff();
+      allow write: if false;
+    }
+
+    match /returns/{returnId} {
+      allow read: if staff();
+      allow write: if false;
+    }
+
+    match /settings/{settingId} {
+      allow read: if staff();
+      allow create, update, delete: if admin();
+    }
+
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

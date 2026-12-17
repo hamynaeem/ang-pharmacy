@@ -1,0 +1,11 @@
+<div class="max-w-3xl mx-auto p-4">
+  <h2 class="text-xl font-semibold mb-4">Wishlist</h2>
+  <div *ngIf="error" class="p-4 mb-4 text-red-700 bg-red-50 rounded">{{ error }}</div>
+  <div *ngIf="items.length===0 && !error" class="p-4 frosted-card">No items in wishlist</div>
+  <ul>
+    <li *ngFor="let it of items" class="mb-3 p-3 border rounded flex justify-between items-center">
+      <div>{{it.medicineName}}</div>
+      <div> </div>
+    </li>
+  </ul>
+</div>

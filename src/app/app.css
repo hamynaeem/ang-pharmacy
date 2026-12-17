@@ -1,0 +1,11 @@
+:host {
+	display: block;
+}
+
+.logo {
+	font-weight: 700;
+}
+
+.nav-link {
+	color: rgba(17,24,39,0.8);
+}

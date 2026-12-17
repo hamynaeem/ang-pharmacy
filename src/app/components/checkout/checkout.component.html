@@ -1,0 +1,18 @@
+<div class="max-w-3xl mx-auto p-4 frosted-card">
+  <h2 class="text-xl font-semibold mb-4">Checkout</h2>
+  <div *ngIf="error" class="p-4 mb-4 text-red-700 bg-red-50 rounded">{{ error }}</div>
+  <div *ngIf="!user">Please <a href="/login" class="text-indigo-600">sign in</a> to continue.</div>
+  <div *ngIf="user">
+    <ul>
+      <li *ngFor="let it of items" class="flex justify-between py-2 border-b">
+        <div>{{ it.medicine?.medicineName }} <span class="text-sm text-slate-500">x{{it.quantity}}</span></div>
+        <div>₹{{ (it.medicine?.price || 0) * it.quantity }}</div>
+      </li>
+    </ul>
+    <div class="mt-4 flex justify-between font-semibold">Total <div>₹{{ total }}</div></div>
+    <p class="mt-2 text-sm text-slate-600">Orders are submitted as pending requests. Final price and availability are confirmed by the pharmacy.</p>
+    <div class="mt-4">
+      <button (click)="placeOrder()" [disabled]="items.length === 0" class="px-4 py-2 bg-indigo-600 text-white rounded disabled:opacity-50">Place Order</button>
+    </div>
+  </div>
+</div>

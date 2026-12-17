@@ -1,0 +1,16 @@
+<div class="max-w-3xl mx-auto p-4">
+  <h2 class="text-xl font-semibold mb-4">Your Cart</h2>
+  <div *ngIf="error" class="p-4 mb-4 text-red-700 bg-red-50 rounded">{{ error }}</div>
+  <div *ngIf="items.length === 0 && !error" class="p-4 frosted-card">Cart is empty</div>
+  <ul>
+    <li *ngFor="let it of items" class="mb-3 p-3 border rounded flex justify-between items-center">
+      <div>
+        <div class="font-medium">{{it.medicine?.medicineName || it.medicineId}}</div>
+        <div class="text-sm text-slate-600">Qty: {{it.quantity}}</div>
+      </div>
+      <div>
+        <div class="font-semibold">₹{{it.medicine?.price || 0}}</div>
+      </div>
+    </li>
+  </ul>
+</div>
